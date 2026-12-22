@@ -83,7 +83,7 @@ function chart(s) {
       c.mark.replaceChildren(...(wrong ? ['Wrong'] : !y.notes.length ? [] : y.notes.length > 2 ? [`${y.notes.length} notes`] : [y.notes.length === 1 ? el('b', {}, 'Note ') : '', y.notes.join(', ')]));
       if (y.missing) continue;
       const v = rawView ? y.raw : y, neg = v.profit < 0;
-      const h = Math.max((Math.abs(v.profit) / range) * PRO, 2);
+      const h = Math.max((Math.abs(v.profit) / range) * PRO, wrong ? 4 : 2); // an outlined bar needs 4px for its borders
       c.node.classList.toggle('fixed', !rawView && y.corrected);
       c.node.setAttribute('aria-label', `${y.label}, revenue ${money(v.revenue)}, ${neg ? 'loss' : 'profit'} ${money(Math.abs(v.profit))}${wrong ? ', wrong in the raw filings' : ''}`);
       c.revenue.style.height = `${Math.max((v.revenue / top) * REV, 2)}px`;
@@ -95,7 +95,7 @@ function chart(s) {
       c.profitText.textContent = short(v.profit);
     }
     const y = selected;
-    const refs = y.notes.length ? [y.notes.length === 1 ? ' See note ' : ' See notes ', ...y.notes.flatMap((n) => [noteLink(n), ' '])] : [];
+    const refs = y.notes.length ? [' See ', el('span', { class: 'keep' }, y.notes.length === 1 ? 'note ' : 'notes ', y.notes.flatMap((n) => [noteLink(n), ' ']))] : [];
     if (!rawView || y.missing) readout.replaceChildren(el('h2', {}, `${y.label}: ${y.title}`), el('p', {}, y.text, ...refs));
     else if (y.raw.differs) readout.replaceChildren(el('h2', {}, `${y.label}: the raw rows give the wrong answer`), el('p', {}, `Added up as they stand, they give revenue of ${money(y.raw.revenue)}. We read it as ${money(y.revenue)}.`, ...refs));
     else readout.replaceChildren(el('h2', {}, `${y.label}: the raw rows are right`), el('p', {}, `Revenue is ${money(y.revenue)} either way.`));

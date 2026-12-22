@@ -55,7 +55,13 @@ a.ref:hover { background: var(--brand-ink); color: #fff; }
 .plot.many { grid-auto-columns: 58px; }
 .plot-title { position: sticky; left: 0; font-size: .875rem; color: var(--ink); font-weight: 500; }
 .col { appearance: none; grid-template-columns: minmax(0, 1fr); border: 0; background: none; padding: 0 3px 8px; font: inherit; color: inherit; cursor: pointer; display: grid; grid-template-rows: 226px 40px 132px 24px 26px; min-width: 0; border-radius: 8px; }
-.col:hover { background: #f6f7f8; } .col[aria-pressed=true] { background: var(--brand-wash); }
+/* The highlight is in two parts, so it never runs behind the chart titles. */
+.col { position: relative; isolation: isolate; }
+.col::before, .col::after { content: ''; position: absolute; inset-inline: 0; z-index: -1; border-radius: 8px; }
+.col::before { top: 30px; height: 196px; border-radius: 8px 8px 0 0; } .col::after { top: 266px; bottom: 0; }
+.col:hover::before, .col:hover::after { background: #f6f7f8; }
+.col[aria-pressed=true]::before, .col[aria-pressed=true]::after { background: var(--brand-wash); }
+.keep { white-space: nowrap; }
 .col:focus-visible { outline-offset: -3px; }
 .rev { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid #aeb6bf; }
 .bar { width: min(100%, 44px); min-height: 2px; background: var(--brand); border-radius: 4px 4px 0 0; }
