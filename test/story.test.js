@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseInput, buildStory, parseDate, parseYear, StoryError } from '../story.js';
+
+const text = readFileSync(new URL('../data/filings.json', import.meta.url), 'utf8');
+const story = buildStory(parseInput(text));
+const year = (l) => story.years.find((y) => y.label === l);
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1, `${a} is not ${b}`);
+
+test('every year is converted to rupees', () => {
+  const lakh = { '2016-17': [18.4, -3.1], '2017-18': [96.4, 4.1], '2018-19': [214.7, 18.2], '2019-20': [198.3, -22.6], '2021-22': [412.9, 29.8], '2022-23': [638, 54], '2023-24': [891, 77], '2024-25': [1124.6, 102.3] };
+  for (const [l, [r, p]] of Object.entries(lakh)) { near(year(l).revenue, r * 1e5); near(year(l).profit, p * 1e5); }
+});
+test('finds each planted problem once', () => {
+  assert.deepEqual(story.notes.map((n) => n.kind), ['wrong-unit', 'missing', 'revised', 'loan-date', 'short-year', 'returns', 'late', 'units', 'duplicate', 'dates', 'order']);
+});
+test('the missing year stays blank', () => { assert.equal(year('2020-21').missing, true); assert.equal(year('2020-21').revenue, undefined); });
+test('growth across the gap is not shown as one-year growth', () => { assert.equal(year('2021-22').change, null); assert.match(year('2021-22').title, /since 2019-20/); });
+test('the impossible repayment date is never placed on the timeline', () => {
+  assert.ok(!story.years.flatMap((y) => y.events).some((e) => e.date === '2019-06-30'));
+});
+test('clean data gives no notes', () => {
+  const s = buildStory({ company: 'A Ltd', filings: [1, 2, 3].map((n) => ({ id: `S${n}`, form: 'Accounts', filed: `${2018 + n}-10-20`, financial_year: `${2017 + n}-${18 + n}`, unit: 'lakhs', revenue: 100 * n, profit: 5 })) });
+  assert.equal(s.notes.length, 0);
+});
+test('dates and years', () => {
+  assert.equal(parseDate('29/10/2019').iso, '2019-10-29');
+  assert.equal(parseDate('2019-02-30'), null);
+  assert.equal(parseYear('2016-17'), 2016); assert.equal(parseYear('1999-00'), 1999); assert.equal(parseYear('2016-18'), null);
+});
+test('empty and wrong input explain themselves', () => {
+  for (const [input, kind] of [['', 'empty'], ['{"filings":[]}', 'empty'], ['{oops', 'wrong'], ['null', 'wrong'], ['{"a":1}', 'wrong']])
+    assert.throws(() => parseInput(input), (e) => e instanceof StoryError && e.kind === kind);
+  assert.throws(() => buildStory({ company: 'X', filings: [null, 4, { form: 'Nope' }] }), StoryError);
+});
