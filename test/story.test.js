@@ -29,6 +29,27 @@ test('a wrong unit in the last year is flagged, not changed', () => {
   const s = buildStory({ company: 'A Ltd', filings: [100, 120, 1.4].map((revenue, i) => ({ id: `S${i}`, form: 'Accounts', filed: `${2019 + i}-10-20`, financial_year: `${2018 + i}-${19 + i}`, unit: 'lakhs', revenue, profit: 0.1 })) });
   assert.deepEqual(s.notes.map((n) => n.kind), ['maybe-unit']); near(s.years.at(-1).revenue, 1.4e5);
 });
+const company = (rows) => buildStory({ company: 'A Ltd', filings: rows.map(([revenue, unit = 'lakhs'], i) => ({ id: `S${i}`, form: 'Accounts', filed: `${2011 + i}-10-20`, financial_year: `${2010 + i}-${11 + i}`, unit, revenue, profit: revenue / 10 })) });
+const kinds = (s) => s.notes.map((n) => n.kind).filter((k) => k.includes('unit') && k !== 'units');
+test('several wrong units in a row are all corrected', () => {
+  const two = company([[300], [400], [5.2], [6.5], [800], [900]]);
+  assert.deepEqual(kinds(two), ['wrong-unit', 'wrong-unit']); near(two.years[2].revenue, 5.2e7); near(two.years[3].revenue, 6.5e7);
+  const three = company([[300], [400], [5], [6], [7], [800], [900]]);
+  assert.equal(kinds(three).length, 3); near(three.years[4].revenue, 7e7);
+});
+test('wrong units in both directions, and next to each other', () => {
+  const s = company([[300], [400], [5], [60000000, 'lakhs'], [700], [800]]);
+  assert.deepEqual(kinds(s), ['wrong-unit', 'wrong-unit']); near(s.years[2].revenue, 5e7); near(s.years[3].revenue, 6e7);
+});
+test('two separate wrong units are both corrected', () => assert.equal(kinds(company([[300], [4], [500], [6], [700]])).length, 2));
+test('wrong units at the end are flagged together, not changed', () => {
+  const s = company([[300], [400], [500], [6], [7]]);
+  assert.deepEqual(kinds(s), ['maybe-unit']); assert.equal(s.notes.find((n) => n.kind === 'maybe-unit').years.length, 2); near(s.years[4].revenue, 7e5);
+});
+test('real growth and real collapse are left alone', () => {
+  assert.deepEqual(kinds(company([[10], [60], [300], [900]])), []);
+  assert.deepEqual(kinds(company([[500], [480], [20], [30], [450]])), []);
+});
 test('says how recent the file is', () => {
   const input = parseInput(text);
   assert.match(buildStory(input, '2026-12-22').recency, /30 October 2025.*2025-26/);
