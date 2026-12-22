@@ -20,6 +20,11 @@ test('growth across the gap is not shown as one-year growth', () => { assert.equ
 test('the impossible repayment date is never placed on the timeline', () => {
   assert.ok(!story.years.flatMap((y) => y.events).some((e) => e.date === '2019-06-30'));
 });
+test('raw rows are wrong in exactly three years', () => {
+  const wrong = story.years.filter((y) => y.raw?.differs);
+  assert.deepEqual(wrong.map((y) => y.label), ['2018-19', '2021-22', '2023-24']);
+  near(year('2023-24').raw.revenue, 891000); near(year('2018-19').raw.revenue, 2 * 214.7e5); near(year('2021-22').raw.revenue, 815.8e5);
+});
 test('clean data gives no notes', () => {
   const s = buildStory({ company: 'A Ltd', filings: [1, 2, 3].map((n) => ({ id: `S${n}`, form: 'Accounts', filed: `${2018 + n}-10-20`, financial_year: `${2017 + n}-${18 + n}`, unit: 'lakhs', revenue: 100 * n, profit: 5 })) });
   assert.equal(s.notes.length, 0);
