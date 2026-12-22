@@ -161,42 +161,63 @@ export function buildStory({ company, filings }, today = new Date().toISOString(
     did: 'We converted them all before comparing any two years. One crore is 100 lakh.',
   });
 
-  // 7. A unit that cannot be right: the figure is far from both neighbours,
-  //    and changing only the unit puts it back in line.
-  years.forEach((y, i) => {
-    const a = accounts.get(y), before = accounts.get(years[i - 1]), after = accounts.get(years[i + 1]);
-    if (!before || !after || !a.revenue || !before.revenue || !after.revenue) return;
-    const middle = Math.sqrt(before.revenue * after.revenue);
-    const off = a.revenue / middle;
-    if (off > 1 / 20 && off < 20) return;
-    const unit = [1, LAKH, CRORE].find((u) => u !== a.unit && Math.abs(Math.log2((a.raw.revenue * u) / middle)) < 1);
-    if (!unit) return;
-    const was = a.revenue;
-    accounts.set(y, { ...a, corrected: true, revenue: a.raw.revenue * unit, profit: a.raw.profit * unit });
-    const now = accounts.get(y);
-    note({
-      kind: 'wrong-unit', status: 'Corrected', changes: true, years: [y], filings: [a.id],
-      title: `Figures for ${yearLabel(y)} are marked ${UNIT_NAME[a.unit]} but look like ${UNIT_NAME[unit]}`,
-      filed: `${a.id} says ${a.raw.revenue} ${UNIT_NAME[a.unit]}. Taken literally, revenue went from ${money(before.revenue)} to ${money(was)}, then to ${money(after.revenue)}.`,
-      did: `We read it as ${money(now.revenue)}, which fits the years on both sides. Profit is then ${percent((now.profit / now.revenue) * 100)} of revenue, against ${percent((before.profit / before.revenue) * 100)} the year before.`,
-      ask: `The signed accounts for ${yearLabel(y)}, to confirm the unit.`,
-    });
-  });
+  // 7. Units that cannot be right. We look for a run of one or more years that
+  //    is wildly out of line with the years on both sides of it, where changing
+  //    only the unit puts every year in the run back in line.
+  const revenueOf = (i) => accounts.get(years[i])?.revenue || 0;
+  const farApart = (x, y) => x / y >= 20 || y / x >= 20;
+  const unitThatFits = (a, expected) => [1, LAKH, CRORE].find((u) => u !== a.unit && Math.abs(Math.log2((a.raw.revenue * u) / expected)) < 1);
 
-  // The first and last years have only one neighbour. That is too little proof
-  // to change a figure, so we only warn.
-  if (years.length > 1) for (const [y, next] of [[years[0], years[1]], [years.at(-1), years.at(-2)]]) {
-    const a = accounts.get(y), near = accounts.get(next);
-    if (!a.revenue || !near.revenue) continue;
-    const off = a.revenue / near.revenue;
-    if (off > 1 / 20 && off < 20) continue;
-    const unit = [1, LAKH, CRORE].find((u) => u !== a.unit && Math.abs(Math.log2((a.raw.revenue * u) / near.revenue)) < 1);
-    if (unit) note({
-      kind: 'maybe-unit', status: 'Needs checking', changes: true, years: [y], filings: [a.id],
-      title: `Figures for ${yearLabel(y)} may be in the wrong unit`,
-      filed: `${a.id} says ${a.raw.revenue} ${UNIT_NAME[a.unit]}, which is ${money(a.revenue)}. The accounts for ${yearLabel(next)} show ${money(near.revenue)}.`,
-      did: `We kept the figure as filed. In ${UNIT_NAME[unit]} it would fit better, but there is a year on only one side to compare with.`,
-      ask: `The signed accounts for ${yearLabel(y)}, to confirm the unit.`,
+  for (let i = 1; i < years.length - 1; i++) {
+    const before = accounts.get(years[i - 1]);
+    if (!before.revenue || !revenueOf(i) || !farApart(revenueOf(i), before.revenue)) continue;
+    // Grow the run one year at a time. It must stay shorter than the rest of
+    // the history, or we could not tell which side is the wrong one.
+    for (let j = i; j < years.length - 1 && j - i + 1 < years.length / 2; j++) {
+      const after = accounts.get(years[j + 1]);
+      if (!after.revenue) break;
+      const fixes = [];
+      for (let k = i; k <= j; k++) {
+        const a = accounts.get(years[k]);
+        // What steady growth between the two good years would give.
+        const share = (years[k] - before.fy) / (after.fy - before.fy);
+        const expected = before.revenue * (after.revenue / before.revenue) ** share;
+        const unit = a.revenue && farApart(a.revenue, expected) ? unitThatFits(a, expected) : undefined;
+        if (unit) fixes.push({ a, unit });
+      }
+      if (fixes.length !== j - i + 1) continue;
+      for (const { a, unit } of fixes) {
+        const now = { ...a, corrected: true, revenue: a.raw.revenue * unit, profit: a.raw.profit * unit };
+        accounts.set(a.fy, now);
+        note({
+          kind: 'wrong-unit', status: 'Corrected', changes: true, years: [a.fy], filings: [a.id],
+          title: `Figures for ${yearLabel(a.fy)} are marked ${UNIT_NAME[a.unit]} but look like ${UNIT_NAME[unit]}`,
+          filed: `${a.id} says ${a.raw.revenue} ${UNIT_NAME[a.unit]}. Taken literally, revenue was ${money(before.revenue)} in ${yearLabel(before.fy)}, ${money(a.revenue)} in ${yearLabel(a.fy)} and ${money(after.revenue)} in ${yearLabel(after.fy)}.`,
+          did: `We read it as ${money(now.revenue)}, which fits the years on both sides. Profit is then ${percent((now.profit / now.revenue) * 100)} of revenue, against ${percent((before.profit / before.revenue) * 100)} in ${yearLabel(before.fy)}.`,
+          ask: `The signed accounts for ${yearLabel(a.fy)}, to confirm the unit.`,
+        });
+      }
+      i = j;
+      break;
+    }
+  }
+
+  // A jump that is still there has good years on one side only. That is too
+  // little proof to change a figure, so we warn about the shorter side.
+  for (let i = 1; i < years.length; i++) {
+    const x = revenueOf(i - 1), y = revenueOf(i);
+    if (!x || !y || !farApart(x, y)) continue;
+    const early = i < years.length - i;
+    const a = accounts.get(years[early ? i - 1 : i]), near = accounts.get(years[early ? i : i - 1]);
+    const unit = unitThatFits(a, near.revenue);
+    if (!unit) continue;
+    const doubtful = early ? years.slice(0, i) : years.slice(i);
+    note({
+      kind: 'maybe-unit', status: 'Needs checking', changes: true, years: doubtful, filings: doubtful.map((d) => accounts.get(d).id),
+      title: `Figures for ${someYears(doubtful)} may be in the wrong unit`,
+      filed: `${a.id} says ${a.raw.revenue} ${UNIT_NAME[a.unit]} for ${yearLabel(a.fy)}, which is ${money(a.revenue)}. The accounts for ${yearLabel(near.fy)} show ${money(near.revenue)}.`,
+      did: `We kept ${doubtful.length === 1 ? 'the figure' : 'the figures'} as filed. Another unit would fit better, but there are good years on only one side to compare with.`,
+      ask: `The signed accounts for ${someYears(doubtful)}, to confirm the unit.`,
     });
   }
 

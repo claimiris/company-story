@@ -40,8 +40,8 @@ These come from general rules, not from this company’s name or numbers, so ano
 
 ## Known limits
 
-- A wrong unit is corrected only when there are years on both sides to compare with. In the first or last year it is flagged and left as filed.
-- Two wrong units in a row may not be spotted.
+- Wrong units are corrected, even several in a row, when there are good years on both sides. At the start or end of the history they are flagged and left as filed.
+- If most years are in the wrong unit, the data alone cannot show which side is right.
 
 ## Two extras
 
