@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarangini Packaging: a company’s story</title>
+<meta name="description" content="One company’s official filings, told as a story: what happened each year, how revenue and profit changed, and what is wrong in the records.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='9' width='4' height='6' fill='%23A860B9'/%3E%3Crect x='6' y='5' width='4' height='10' fill='%23A860B9'/%3E%3Crect x='11' y='1' width='4' height='14' fill='%23A860B9'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the story</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">Company story</a>
+    <nav aria-label="On this page" id="nav" hidden>
+      <a href="#years">Year by year</a>
+      <a href="#notes">Notes</a>
+      <a href="#filings">Filings</a>
+    </nav>
+  </div>
+</header>
+<div id="viewing" class="viewing" hidden></div>
+<main id="main" class="wrap" tabindex="-1">
+  <p class="loading" role="status">Reading the filings…</p>
+  <noscript><p>This page needs JavaScript to read the filings. Please turn it on and reload.</p></noscript>
+</main>
+<section class="wrap another" id="another" aria-labelledby="another-title">
+  <div>
+    <h2 id="another-title">Read another company’s filings</h2>
+    <p>Choose a JSON file in the same format. It is read on your device and never uploaded.</p>
+  </div>
+  <div class="drop" id="drop">
+    <label class="button" for="file">Choose a file</label>
+    <input class="hidden-input" type="file" id="file" accept=".json,application/json">
+    <span class="drop-hint">or drop it here</span>
+  </div>
+  <p class="samples">Or see how the page copes with
+    <a href="?sample=empty">an empty file</a>, <a href="?sample=broken">a broken file</a>,
+    <a href="?sample=messy">a file with bad rows</a> or <a href="?sample=long">a very long one</a>.</p>
+</section>
+<footer><div class="wrap"><p>A take-home project for FileSure. The company and every figure are made up.</p></div></footer>
+</body>
+</html>
