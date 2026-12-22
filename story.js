@@ -86,6 +86,14 @@ export function buildStory({ company, filings }) {
   });
   if (!rows.length) throw new StoryError('wrong', 'None of these filings could be read', `${skipped.slice(0, 3).join('. ')}.`);
 
+  // What a reader gets by adding up the rows as they stand: units taken as
+  // marked, with repeats and older versions counted too.
+  const raw = new Map();
+  for (const r of rows.filter((x) => x.form === 'Accounts')) {
+    const t = raw.get(r.fy) ?? { revenue: 0, profit: 0 };
+    raw.set(r.fy, { revenue: t.revenue + r.revenue, profit: t.profit + r.profit });
+  }
+
   // 2. Dates in more than one style.
   const slashed = rows.filter((r) => r.slash);
   if (slashed.length) {
@@ -171,7 +179,7 @@ export function buildStory({ company, filings }) {
       title: `Figures for ${yearLabel(y)} are marked ${UNIT_NAME[a.unit]} but look like ${UNIT_NAME[unit]}`,
       filed: `${a.id} says ${a.raw.revenue} ${UNIT_NAME[a.unit]}. Taken literally, revenue went from ${money(before.revenue)} to ${money(was)}, then to ${money(after.revenue)}.`,
       did: `We read it as ${money(now.revenue)}, which fits the years on both sides. Profit is then ${percent((now.profit / now.revenue) * 100)} of revenue, against ${percent((before.profit / before.revenue) * 100)} the year before.`,
-      ask: 'The signed accounts for this year, to confirm the unit.',
+      ask: `The signed accounts for ${yearLabel(y)}, to confirm the unit.`,
     });
   });
 
@@ -225,7 +233,7 @@ export function buildStory({ company, filings }) {
       kind: 'returns', status: 'Still open', title: `Annual returns are missing for ${plural(gaps.length, 'year')}`,
       filed: `There is no annual return for ${someYears(gaps)}.`,
       did: 'We only state the number of shareholders for years that have a return. We cannot say when it changed.',
-      ask: 'Form MGT-7 or MGT-7A for the missing years.',
+      ask: `Form MGT-7 or MGT-7A for ${someYears(gaps)}.`,
     });
   }
 
@@ -255,6 +263,10 @@ export function buildStory({ company, filings }) {
   notes.forEach((n, i) => { n.number = i + 1; });
 
   const timeline = buildYears({ rows, accounts, years, returns, notes });
+  for (const y of timeline.filter((x) => x.revenue !== undefined)) {
+    const t = raw.get(y.start);
+    y.raw = { ...t, differs: Math.abs(t.revenue - y.revenue) > 1 || Math.abs(t.profit - y.profit) > 1 };
+  }
   return {
     company, short: shortName(company), notes, years: timeline,
     headline: headline(shortName(company), timeline, rows), summary: summary(timeline),

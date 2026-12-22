@@ -83,6 +83,22 @@ a.ref:hover { background: var(--brand-ink); color: #fff; }
 section.block { padding-top: 72px; scroll-margin-top: 0; }
 .intro { margin-top: 8px; max-width: 65ch; }
 
+/* raw or corrected */
+.compare { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.compare p { flex: 1 1 300px; font-size: .9375rem; }
+.switch { border: 0; margin: 0; padding: 3px; display: flex; background: #eceef1; border-radius: 10px; min-width: 0; }
+.switch label { cursor: pointer; position: relative; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switch span { display: block; padding: 8px 16px; border-radius: 8px; font-weight: 500; font-size: .9375rem; white-space: nowrap; }
+.switch input:checked + span { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgb(25 40 57 / .18); }
+.switch input:focus-visible + span { outline: 3px solid var(--brand); outline-offset: 1px; }
+.bar { transition: height .45s ease, top .45s ease; }
+.mark { white-space: nowrap; justify-self: center; }
+.wrong .mark { color: var(--loss); }
+.wrong .rev .bar, .wrong .pro .bar { background: var(--paper); border: 2px solid var(--loss); }
+.asks { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.asks .more { margin-top: 0; } .asks textarea { width: min(100%, 520px); font: inherit; }
+
 /* years */
 .years { list-style: none; margin: 28px 0 0; padding: 0; }
 .year { display: grid; gap: 4px 28px; padding: 22px 0; border-top: 1px solid var(--line); }
@@ -139,6 +155,7 @@ footer { border-top: 1px solid var(--line); padding-block: 24px; font-size: .937
 }
 @media (max-width: 759px) {
   .top nav a { padding-inline: 7px; font-size: .875rem; }
+  .compare { margin-inline: 8px; } .switch { width: 100%; } .switch label { flex: 1; text-align: center; }
   .chart { margin-inline: -20px; border-inline: 0; border-radius: 0; padding: 20px 12px; } .readout, .legend { padding-inline: 8px; }
   .readout { min-height: 9.2rem; }
   .plot:not(.many) .yr b { display: none; } .plot:not(.many) .val { font-size: .75rem; } .yr { font-size: .75rem; }
@@ -146,5 +163,6 @@ footer { border-top: 1px solid var(--line); padding-block: 24px; font-size: .937
   thead { position: absolute; clip-path: inset(50%); } tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); } td { display: block; border: 0; padding: 1px 0; } td:empty { display: none; }
 }
 @media (max-width: 400px) { .top .wrap { gap: 6px; } .top nav { gap: 0; } .top nav a[href="#filings"] { display: none; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (max-width: 350px) { .plot:not(.many) .yr, .plot:not(.many) .mark { font-size: .65rem; letter-spacing: -.02em; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .bar { transition: none; } }
 @media print { .top nav, .another, .more { display: none; } body { background: #fff; } }

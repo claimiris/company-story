@@ -41,41 +41,73 @@ function chart(s) {
   const years = s.years.filter((y) => y.missing || y.revenue !== undefined);
   const known = years.filter((y) => !y.missing);
   if (!known.length) return null;
-  const top = Math.max(...known.map((y) => y.revenue), 1);
-  const high = Math.max(...known.map((y) => y.profit), 0), low = Math.min(...known.map((y) => y.profit), 0);
+  const changed = known.filter((y) => y.raw.differs);
+  // Both views share one scale, so switching between them is a fair comparison.
+  const all = [...known, ...known.map((y) => y.raw)];
+  const top = Math.max(...all.map((y) => y.revenue), 1);
+  const high = Math.max(...all.map((y) => y.profit), 0), low = Math.min(...all.map((y) => y.profit), 0);
   const [unit, name] = top >= 100 * CRORE ? [CRORE, '₹ crore'] : top >= LAKH ? [LAKH, '₹ lakh'] : [1, '₹'];
   const short = (n) => { const v = n / unit, a = Math.abs(v); return v.toLocaleString('en-IN', { maximumFractionDigits: a < 100 && a % 1 ? 1 : 0 }).replace('-', '−'); };
   const REV = 170, PRO = 92, PAD = 20; // drawing heights in px
   const range = high - low || 1, zero = PAD + (high / range) * PRO;
+  let rawView = false, selected = known.at(-1);
 
   const readout = el('div', { class: 'readout', 'aria-live': 'polite' });
   const cols = years.map((y) => {
-    const label = [el('b', {}, y.label.slice(0, 2)), y.label.slice(2)];
-    const mark = el('span', { class: 'mark' }, y.notes.length ? (y.notes.length > 2 ? `${y.notes.length} notes` : [y.notes.length === 1 && el('b', {}, 'Note '), y.notes.join(', ')]) : '');
-    const props = { type: 'button', on: { click: () => select(y) } };
+    const label = el('span', { class: 'yr' }, el('b', {}, y.label.slice(0, 2)), y.label.slice(2));
+    const mark = el('span', { class: 'mark' });
+    const line = el('i', { style: `top:${zero}px` });
+    const on = { click: () => { selected = y; draw(); } };
     if (y.missing) {
-      return el('button', { ...props, class: 'col', 'aria-label': `${y.label}, no accounts on file` },
-        el('span', { class: 'rev' }, el('span', { class: 'none' }, el('span', {}, 'Not on file'))),
-        el('span', { class: 'pro' }, el('i', { style: `top:${zero}px` })), el('span', { class: 'yr' }, label), mark);
+      const node = el('button', { type: 'button', on, class: 'col', 'aria-label': `${y.label}, no accounts on file` },
+        el('span', { class: 'rev' }, el('span', { class: 'none' }, el('span', {}, 'Not on file'))), el('span', { class: 'pro' }, line), label, mark);
+      return { y, node, mark };
     }
-    const h = (Math.abs(y.profit) / range) * PRO, neg = y.profit < 0;
-    return el('button', { ...props, class: `col${y.corrected ? ' fixed' : ''}`, 'aria-label': `${y.label}, revenue ${money(y.revenue)}, ${neg ? 'loss' : 'profit'} ${money(Math.abs(y.profit))}` },
-      el('span', { class: 'rev' }, el('span', { class: 'val' }, short(y.revenue)), el('span', { class: 'bar', style: `height:${Math.max((y.revenue / top) * REV, 2)}px` })),
-      el('span', { class: 'pro' }, el('i', { style: `top:${zero}px` }),
-        el('span', { class: `bar${neg ? ' neg' : ''}`, style: `height:${Math.max(h, 2)}px;top:${neg ? zero : zero - Math.max(h, 2)}px` }),
-        el('span', { class: 'val', style: `top:${neg ? zero + h + 1 : zero - h - 20}px` }, short(y.profit))),
-      el('span', { class: 'yr' }, label), mark);
+    const revenue = el('span', { class: 'bar' }), revenueText = el('span', { class: 'val' });
+    const profit = el('span', { class: 'bar' }), profitText = el('span', { class: 'val' });
+    const node = el('button', { type: 'button', on, class: 'col' }, el('span', { class: 'rev' }, revenueText, revenue), el('span', { class: 'pro' }, line, profit, profitText), label, mark);
+    return { y, node, mark, revenue, revenueText, profit, profitText };
   });
-  function select(y) {
-    cols.forEach((c, i) => c.setAttribute('aria-pressed', String(years[i] === y)));
-    readout.replaceChildren(el('h2', {}, `${y.label}: ${y.title}`),
-      el('p', {}, y.text, ...(y.notes.length ? [y.notes.length === 1 ? ' See note ' : ' See notes ', ...y.notes.flatMap((n) => [noteLink(n), ' '])] : [])));
+
+  function draw() {
+    for (const c of cols) {
+      const { y } = c;
+      const wrong = rawView && !y.missing && y.raw.differs;
+      c.node.setAttribute('aria-pressed', String(y === selected));
+      c.node.classList.toggle('wrong', wrong);
+      c.mark.replaceChildren(...(wrong ? ['Wrong'] : !y.notes.length ? [] : y.notes.length > 2 ? [`${y.notes.length} notes`] : [y.notes.length === 1 ? el('b', {}, 'Note ') : '', y.notes.join(', ')]));
+      if (y.missing) continue;
+      const v = rawView ? y.raw : y, neg = v.profit < 0;
+      const h = Math.max((Math.abs(v.profit) / range) * PRO, 2);
+      c.node.classList.toggle('fixed', !rawView && y.corrected);
+      c.node.setAttribute('aria-label', `${y.label}, revenue ${money(v.revenue)}, ${neg ? 'loss' : 'profit'} ${money(Math.abs(v.profit))}${wrong ? ', wrong in the raw filings' : ''}`);
+      c.revenue.style.height = `${Math.max((v.revenue / top) * REV, 2)}px`;
+      c.revenueText.textContent = short(v.revenue);
+      c.profit.classList.toggle('neg', neg);
+      c.profit.style.height = `${h}px`;
+      c.profit.style.top = `${neg ? zero : zero - h}px`;
+      c.profitText.style.top = `${neg ? zero + h + 1 : zero - h - 20}px`;
+      c.profitText.textContent = short(v.profit);
+    }
+    const y = selected;
+    const refs = y.notes.length ? [y.notes.length === 1 ? ' See note ' : ' See notes ', ...y.notes.flatMap((n) => [noteLink(n), ' '])] : [];
+    if (!rawView || y.missing) readout.replaceChildren(el('h2', {}, `${y.label}: ${y.title}`), el('p', {}, y.text, ...refs));
+    else if (y.raw.differs) readout.replaceChildren(el('h2', {}, `${y.label}: the raw rows give the wrong answer`), el('p', {}, `Added up as they stand, they give revenue of ${money(y.raw.revenue)}. We read it as ${money(y.revenue)}.`, ...refs));
+    else readout.replaceChildren(el('h2', {}, `${y.label}: the raw rows are right`), el('p', {}, `Revenue is ${money(y.revenue)} either way.`));
   }
-  select(known.at(-1));
+
+  // The switch appears only when the raw rows would mislead someone.
+  const worst = [...changed].sort((a, b) => Math.abs(Math.log((b.raw.revenue || 1) / (b.revenue || 1))) - Math.abs(Math.log((a.raw.revenue || 1) / (a.revenue || 1))))[0];
+  const option = (text, raw) => el('label', {}, el('input', { type: 'radio', name: 'view', checked: !raw, on: { change: () => { rawView = raw; if (raw) selected = worst; draw(); } } }), el('span', {}, text));
+  const toggle = changed.length > 0 && el('div', { class: 'compare' },
+    el('fieldset', { class: 'switch' }, el('legend', { class: 'sr' }, 'Which figures to show'), option('Our reading', false), option('Raw filings', true)),
+    el('p', {}, `Switch to see what you would believe if you just added up the rows. ${changed.length === 1 ? 'One year comes' : `${count(changed.length)} years come`} out wrong.`));
+
+  draw();
   const many = years.length > MANY_YEARS;
-  const scroller = el('div', { class: 'plot-scroll', ...(many ? { tabindex: '0', role: 'group', 'aria-label': 'Chart, scrolls sideways' } : {}) }, el('div', { class: `plot${many ? ' many' : ''}` }, cols));
+  const scroller = el('div', { class: 'plot-scroll', ...(many ? { tabindex: '0', role: 'group', 'aria-label': 'Chart, scrolls sideways' } : {}) }, el('div', { class: `plot${many ? ' many' : ''}` }, cols.map((c) => c.node)));
   if (many) requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
-  return el('section', { class: 'chart', 'aria-label': 'Revenue and profit by year' }, readout,
+  return el('section', { class: 'chart', 'aria-label': 'Revenue and profit by year' }, toggle, readout,
     el('div', { class: 'titles' }, el('span', { class: 'plot-title' }, `Revenue, in ${name}`), el('span', { class: 'plot-title b' }, `Profit or loss, in ${name}`)),
     scroller,
     el('p', { class: 'legend' }, el('span', { style: '--c:var(--brand)' }, 'Revenue'), high > 0 && el('span', { style: '--c:var(--profit)' }, 'Profit'), low < 0 && el('span', { style: '--c:var(--loss)' }, 'Loss'),
@@ -111,10 +143,23 @@ function noteItem(n) {
       el('dl', {}, el('div', {}, el('dt', {}, 'What the filings say'), el('dd', {}, n.filed)), el('div', {}, el('dt', {}, 'What we did'), el('dd', {}, n.did)),
         n.ask ? el('div', {}, el('dt', {}, 'What to ask the company for'), el('dd', {}, n.ask)) : null)));
 }
+// A ready-to-send list of the documents that would settle the open notes.
+function askList(s) {
+  const asks = s.notes.filter((n) => n.ask);
+  if (!asks.length) return null;
+  const text = [`Documents needed for ${s.company}`, '', ...asks.map((n, i) => `${i + 1}. ${n.ask}\n   Why: ${n.title}.`)].join('\n').replaceAll('\u00a0', ' ');
+  const said = el('span', { role: 'status' });
+  const button = el('button', { class: 'more', type: 'button', on: { click: async () => {
+    try { await navigator.clipboard.writeText(text); said.textContent = 'Copied. Paste it into an email or WhatsApp.'; }
+    catch { said.replaceChildren(el('textarea', { readonly: true, rows: 8, 'aria-label': 'Document list to copy' }, text)); }
+  } } }, 'Copy the document list');
+  return el('div', { class: 'asks' }, el('p', {}, `${plural(asks.length, 'document request')} would settle the open questions.`), button, said);
+}
 function notesSection(s) {
   const groups = [['These change the story', s.notes.filter((n) => n.changes)], ['These do not change the figures', s.notes.filter((n) => !n.changes)]].filter(([, l]) => l.length);
   return el('section', { class: 'block', id: 'notes' }, el('h2', {}, 'Notes on the filings'),
     el('p', { class: 'intro' }, s.notes.length ? 'Every problem we found, what we did about it, and what is still worth checking.' : 'We checked units, dates, repeats and missing years, and found nothing wrong.'),
+    askList(s),
     groups.map(([title, l]) => [el('p', { class: 'group' }, title), el('ol', { class: 'notes' }, l.map(noteItem))]));
 }
 

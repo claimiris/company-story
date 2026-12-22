@@ -38,6 +38,11 @@ npm test    # checks the rules in story.js
 
 These come from general rules, not from this company’s name or numbers, so another file in the same format works too.
 
+## Two extras
+
+- **Our reading / Raw filings:** a switch on the chart. The raw view adds up the rows as they stand, so you can see which years come out wrong and by how much.
+- **Copy the document list:** the papers that would settle the open notes, ready to send to the company.
+
 ## Try the edge cases
 
 Add one of these to the address: `?sample=empty`, `?sample=broken`, `?sample=messy`, `?sample=long`.
