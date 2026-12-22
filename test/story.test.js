@@ -25,6 +25,16 @@ test('raw rows are wrong in exactly three years', () => {
   assert.deepEqual(wrong.map((y) => y.label), ['2018-19', '2021-22', '2023-24']);
   near(year('2023-24').raw.revenue, 891000); near(year('2018-19').raw.revenue, 2 * 214.7e5); near(year('2021-22').raw.revenue, 815.8e5);
 });
+test('a wrong unit in the last year is flagged, not changed', () => {
+  const s = buildStory({ company: 'A Ltd', filings: [100, 120, 1.4].map((revenue, i) => ({ id: `S${i}`, form: 'Accounts', filed: `${2019 + i}-10-20`, financial_year: `${2018 + i}-${19 + i}`, unit: 'lakhs', revenue, profit: 0.1 })) });
+  assert.deepEqual(s.notes.map((n) => n.kind), ['maybe-unit']); near(s.years.at(-1).revenue, 1.4e5);
+});
+test('says how recent the file is', () => {
+  const input = parseInput(text);
+  assert.match(buildStory(input, '2026-12-22').recency, /30 October 2025.*2025-26/);
+  assert.doesNotMatch(buildStory(input, '2026-05-01').recency, /2025-26/);
+});
+test('a loan and a loss in one year are shown together, without blame', () => { assert.match(year('2019-20').remark, /do not say whether/); });
 test('clean data gives no notes', () => {
   const s = buildStory({ company: 'A Ltd', filings: [1, 2, 3].map((n) => ({ id: `S${n}`, form: 'Accounts', filed: `${2018 + n}-10-20`, financial_year: `${2017 + n}-${18 + n}`, unit: 'lakhs', revenue: 100 * n, profit: 5 })) });
   assert.equal(s.notes.length, 0);
