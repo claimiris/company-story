@@ -69,7 +69,12 @@ function chart(s) {
     return { y, node, mark, revenue, revenueText, profit, profitText };
   });
 
+  const legend = el('p', { class: 'legend' }, el('span', { style: '--c:var(--brand)' }, 'Revenue'), high > 0 && el('span', { style: '--c:var(--profit)' }, 'Profit'), low < 0 && el('span', { style: '--c:var(--loss)' }, 'Loss'),
+    known.some((y) => y.corrected) && el('span', { class: 'hatch' }, 'Unit corrected by us'), el('span', { class: 'outline' }, 'Wrong if you add up the rows'), known.length < years.length && el('span', { class: 'gap' }, 'Not on file'),
+    el('b', { style: 'font-weight:400;color:var(--quiet)' }, 'Select a year to read about it.'));
+
   function draw() {
+    legend.classList.toggle('raw', rawView);
     for (const c of cols) {
       const { y } = c;
       const wrong = rawView && !y.missing && y.raw.differs;
@@ -109,17 +114,14 @@ function chart(s) {
   if (many) requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
   return el('section', { class: 'chart', 'aria-label': 'Revenue and profit by year' }, toggle, readout,
     el('div', { class: 'titles' }, el('span', { class: 'plot-title' }, `Revenue, in ${name}`), el('span', { class: 'plot-title b' }, `Profit or loss, in ${name}`)),
-    scroller,
-    el('p', { class: 'legend' }, el('span', { style: '--c:var(--brand)' }, 'Revenue'), high > 0 && el('span', { style: '--c:var(--profit)' }, 'Profit'), low < 0 && el('span', { style: '--c:var(--loss)' }, 'Loss'),
-      known.some((y) => y.corrected) && el('span', { class: 'hatch' }, 'Unit corrected by us'), known.length < years.length && el('span', { class: 'gap' }, 'Not on file'),
-      el('b', { style: 'font-weight:400;color:var(--quiet)' }, 'Select a year to read about it.')));
+    scroller, legend);
 }
 
 function yearItem(y) {
   const has = y.revenue !== undefined;
   return el('li', { class: `year${y.missing ? ' gap' : ''}` },
     el('div', { class: 'when' }, y.label),
-    el('div', {}, el('h3', {}, y.title), y.text && !has ? el('p', {}, y.text) : null,
+    el('div', {}, el('h3', {}, y.title), y.text && !has ? el('p', {}, y.text) : null, y.remark ? el('p', {}, y.remark) : null,
       y.events.length ? el('ul', {}, y.events.map((e) => el('li', {}, e.text, e.date ? ' ' : null, e.date ? el('time', { datetime: e.date }, `Filed ${longDate(e.date)}`) : null))) : null,
       y.notes.length ? el('p', { class: 'seen' }, y.notes.length === 1 ? 'See note' : 'See notes', y.notes.map(noteLink)) : null),
     has ? el('dl', { class: 'figures' },
@@ -133,13 +135,15 @@ function yearByYear(s) {
   const ol = el('ol', { class: 'years' }, (long ? s.years.slice(-YEARS_FIRST) : s.years).map(yearItem));
   const button = long && el('button', { class: 'more', type: 'button', on: { click: () => { ol.replaceChildren(...s.years.map(yearItem)); button.remove(); } } }, `Show all ${count(s.years.length)} years`);
   return el('section', { class: 'block', id: 'years' }, el('h2', {}, 'Year by year'),
-    el('p', { class: 'intro' }, `A financial year runs from April to March. ${long ? `These are the latest ${YEARS_FIRST}.` : 'The oldest comes first.'}`), button, ol);
+    el('p', { class: 'intro' }, `A financial year runs from April to March. ${long ? `These are the latest ${YEARS_FIRST}.` : 'The oldest comes first.'}`), button, ol, s.recency ? el('p', { class: 'recency' }, s.recency) : null);
 }
 
 const STATUS_CLASS = { 'Still open': 'open', 'Needs checking': 'open', Corrected: 'fixed-by-us' };
 function noteItem(n) {
+  // Notes that change the story stay open. The rest open on request.
+  const heading = [el('h3', {}, n.title), el('span', { class: `status ${STATUS_CLASS[n.status] ?? ''}` }, n.status)];
   return el('li', { class: 'note', id: `note-${n.number}` }, el('div', {}, el('span', { class: 'ref' }, String(n.number))),
-    el('div', {}, el('header', {}, el('h3', {}, n.title), el('span', { class: `status ${STATUS_CLASS[n.status] ?? ''}` }, n.status)),
+    el(n.changes ? 'div' : 'details', {}, el(n.changes ? 'header' : 'summary', {}, heading),
       el('dl', {}, el('div', {}, el('dt', {}, 'What the filings say'), el('dd', {}, n.filed)), el('div', {}, el('dt', {}, 'What we did'), el('dd', {}, n.did)),
         n.ask ? el('div', {}, el('dt', {}, 'What to ask the company for'), el('dd', {}, n.ask)) : null)));
 }
@@ -156,7 +160,7 @@ function askList(s) {
   return el('div', { class: 'asks' }, el('p', {}, `${plural(asks.length, 'document request')} would settle the open questions.`), button, said);
 }
 function notesSection(s) {
-  const groups = [['These change the story', s.notes.filter((n) => n.changes)], ['These do not change the figures', s.notes.filter((n) => !n.changes)]].filter(([, l]) => l.length);
+  const groups = [['These change the story', s.notes.filter((n) => n.changes)], ['These do not change the figures. Select one to read more.', s.notes.filter((n) => !n.changes)]].filter(([, l]) => l.length);
   return el('section', { class: 'block', id: 'notes' }, el('h2', {}, 'Notes on the filings'),
     el('p', { class: 'intro' }, s.notes.length ? 'Every problem we found, what we did about it, and what is still worth checking.' : 'We checked units, dates, repeats and missing years, and found nothing wrong.'),
     askList(s),
@@ -196,6 +200,14 @@ function message(title, detail, action = el('a', { class: 'button', href: './' }
   main.replaceChildren(el('section', { class: 'message', role: 'alert' }, el('h1', {}, title), el('p', {}, detail), action));
 }
 
+// Following a link to a closed note opens it.
+function openNote(hash) {
+  const details = /^#note-\d+$/.test(hash) && document.querySelector(`${hash} details`);
+  if (details) details.open = true;
+}
+document.addEventListener('click', (e) => { const a = e.target.closest?.('a.ref'); if (a) openNote(a.getAttribute('href')); });
+addEventListener('hashchange', () => openNote(location.hash));
+
 async function readFile(file) {
   if (!file) return;
   if (file.size > MAX_FILE) message('This file is too big', 'Choose a file smaller than 5 MB. A company’s filings are usually far smaller.');
@@ -217,6 +229,7 @@ else {
     const response = await fetch('data/filings.json');
     if (!response.ok) throw new Error(String(response.status));
     show(await response.text(), true);
+    openNote(location.hash);
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch (error) {
     console.error(error);

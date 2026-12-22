@@ -38,6 +38,11 @@ npm test    # checks the rules in story.js
 
 These come from general rules, not from this company’s name or numbers, so another file in the same format works too.
 
+## Known limits
+
+- A wrong unit is corrected only when there are years on both sides to compare with. In the first or last year it is flagged and left as filed.
+- Two wrong units in a row may not be spotted.
+
 ## Two extras
 
 - **Our reading / Raw filings:** a switch on the chart. The raw view adds up the rows as they stand, so you can see which years come out wrong and by how much.

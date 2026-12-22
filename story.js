@@ -58,7 +58,7 @@ const sameContent = (a, b) => {
 
 /* ---------- the story ---------- */
 
-export function buildStory({ company, filings }) {
+export function buildStory({ company, filings }, today = new Date().toISOString().slice(0, 10)) {
   const notes = [];
   const note = (n) => notes.push({ years: [], filings: [], changes: false, ...n });
   const skipped = [];
@@ -183,6 +183,23 @@ export function buildStory({ company, filings }) {
     });
   });
 
+  // The first and last years have only one neighbour. That is too little proof
+  // to change a figure, so we only warn.
+  if (years.length > 1) for (const [y, next] of [[years[0], years[1]], [years.at(-1), years.at(-2)]]) {
+    const a = accounts.get(y), near = accounts.get(next);
+    if (!a.revenue || !near.revenue) continue;
+    const off = a.revenue / near.revenue;
+    if (off > 1 / 20 && off < 20) continue;
+    const unit = [1, LAKH, CRORE].find((u) => u !== a.unit && Math.abs(Math.log2((a.raw.revenue * u) / near.revenue)) < 1);
+    if (unit) note({
+      kind: 'maybe-unit', status: 'Needs checking', changes: true, years: [y], filings: [a.id],
+      title: `Figures for ${yearLabel(y)} may be in the wrong unit`,
+      filed: `${a.id} says ${a.raw.revenue} ${UNIT_NAME[a.unit]}, which is ${money(a.revenue)}. The accounts for ${yearLabel(next)} show ${money(near.revenue)}.`,
+      did: `We kept the figure as filed. In ${UNIT_NAME[unit]} it would fit better, but there is a year on only one side to compare with.`,
+      ask: `The signed accounts for ${yearLabel(y)}, to confirm the unit.`,
+    });
+  }
+
   // 8. Years with no accounts at all.
   const missing = [];
   if (years.length) for (let y = years[0]; y <= years.at(-1) && missing.length < 200; y++) if (!accounts.has(y)) missing.push(y);
@@ -244,7 +261,7 @@ export function buildStory({ company, filings }) {
     const jumped = rows.filter((r) => r.date && idNumber(r) > idNumber(a) && r.date < a.date && !r.badDate);
     note({
       kind: 'late', status: 'Keep in mind', years: late.map((x) => x.fy), filings: late.map((x) => x.id),
-      title: late.length === 1 ? `Accounts for ${yearLabel(a.fy)} were filed late in the season` : `${plural(late.length, 'set')} of accounts were filed late`,
+      title: late.length === 1 ? `Accounts for ${yearLabel(a.fy)} were filed later than usual` : `${plural(late.length, 'set')} of accounts were filed late`,
       filed: `${a.id} is dated ${longDate(a.date)}. Accounts are normally due by the end of October.${jumped.length ? ` Its number also comes before ${list(jumped.slice(0, 3).map((r) => r.id))}, which ${jumped.length === 1 ? 'is' : 'are'} dated earlier.` : ''}`,
       did: `We kept the date as filed. It does not affect the figures.${a.fy === 2019 ? ' Deadlines were extended that year because of Covid, so this may not be a default.' : ''}`,
     });
@@ -258,7 +275,7 @@ export function buildStory({ company, filings }) {
   });
 
   // Number the notes: the ones that change the story come first.
-  const rank = ['wrong-unit', 'missing', 'revised', 'loan-date', 'skipped', 'clash', 'short-year', 'returns', 'late', 'units', 'duplicate', 'dates', 'order'];
+  const rank = ['wrong-unit', 'maybe-unit', 'missing', 'revised', 'loan-date', 'skipped', 'clash', 'short-year', 'returns', 'late', 'units', 'duplicate', 'dates', 'order'];
   notes.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || (a.years[0] ?? 0) - (b.years[0] ?? 0));
   notes.forEach((n, i) => { n.number = i + 1; });
 
@@ -269,7 +286,7 @@ export function buildStory({ company, filings }) {
   }
   return {
     company, short: shortName(company), notes, years: timeline,
-    headline: headline(shortName(company), timeline, rows), summary: summary(timeline),
+    headline: headline(shortName(company), timeline, rows), summary: summary(timeline, notes), recency: recency(rows, years, today),
     facts: facts(rows, returns, notes),
     filings: [...rows].sort((a, b) => (a.date ?? '9').localeCompare(b.date ?? '9')).map((r) => ({
       id: r.id, form: r.form, date: r.date, badDate: r.badDate, fy: r.fy === null ? null : yearLabel(r.fy),
@@ -331,6 +348,9 @@ function buildYears({ rows, accounts, years, returns, notes }) {
       const gap = years.length && start > years[0] && start < years.at(-1);
       return { ...year, missing: Boolean(gap), title: gap ? 'No accounts on file' : year.events.length ? 'Before any accounts' : 'Nothing on file', text: gap ? 'We do not know what the company earned this year.' : '' };
     }
+    // Put a loan and a loss side by side, without claiming one caused the other.
+    const loan = rows.find((r) => r.form === 'Loan registered' && yearOfDate(r.date) === start && isNum(r.raw.amount_inr));
+    if (loan && a.profit < 0) year.remark = `The company took on a loan of ${money(loan.raw.amount_inr)} in a year it lost ${money(-a.profit)}. The filings do not say whether the two are linked.`;
     const out = { ...year, revenue: a.revenue, profit: a.profit, margin: a.revenue ? (a.profit / a.revenue) * 100 : null, corrected: Boolean(a.corrected), ...yearWords(a, prev) };
     prev = a;
     return out;
@@ -399,12 +419,23 @@ function headline(name, timeline, rows) {
   return `${name}’${/s$/i.test(name) ? '' : 's'} revenue ${verb} from ${money(a.revenue)} to ${money(b.revenue)}`;
 }
 
-function summary(timeline) {
+// How fresh is this file, and what should have been filed since?
+function recency(rows, years, today) {
+  const last = rows.filter((r) => r.date && !r.badDate).map((r) => r.date).sort().at(-1);
+  if (!last) return '';
+  const next = years.length ? years.at(-1) + 1 : null;
+  const due = next !== null && today > `${next + 1}-10-31`;
+  return `The latest filing in this file is dated ${longDate(last)}.${due ? ` Accounts for ${yearLabel(next)} would normally have been due by the end of October ${next + 1}, and are not here.` : ''}`;
+}
+
+function summary(timeline, notes) {
   const known = timeline.filter((y) => y.revenue !== undefined);
   if (!known.length) return 'We can show what else happened, but not how it performed.';
   const b = known.at(-1), losses = known.filter((y) => y.profit < 0), gaps = timeline.filter((y) => y.missing);
   const parts = [];
   if (known.length > 1) parts.push(`That took ${plural(b.start - known[0].start, 'year')}, from ${known[0].label} to ${b.label}.`);
+  const short = notes.find((n) => n.kind === 'short-year' && n.years[0] === known[0].start);
+  if (short && known.length > 1) parts.push('The first year was not a full one, so growth looks larger than it was.');
   if (!losses.length) parts.push('It made a profit in every year with accounts.');
   else if (losses.length === known.length) parts.push('It made a loss in every year with accounts.');
   else parts.push(`It lost money in ${losses.length > 4 ? plural(losses.length, 'year') : list(losses.map((y) => y.label))}${b.profit >= 0 ? `, and earned a profit of ${money(b.profit)} in ${b.label}` : ''}.`);
@@ -423,7 +454,8 @@ function facts(rows, returns, notes) {
     if (r.form === 'Director joined' && r.raw.name) board.add(String(r.raw.name));
     if (r.form === 'Director left') board.delete(String(r.raw.name));
   }
-  if (board.size) out.push({ label: 'Directors now', value: board.size > 4 ? `${list([...board].slice(0, 3))}, plus ${board.size - 3} more` : list([...board]) });
+  const boardDate = sorted.filter((r) => ['Incorporation', 'Director joined', 'Director left'].includes(r.form)).at(-1)?.date;
+  if (board.size) out.push({ label: 'Directors', value: `${board.size > 4 ? `${list([...board].slice(0, 3))}, plus ${board.size - 3} more` : list([...board])}, as of ${longDate(boardDate).replace(/^\d+ /, '')}` });
   const last = returns.filter((r) => isNum(r.raw.shareholders)).at(-1);
   if (last) out.push({ label: 'Shareholders', value: `${count(last.raw.shareholders)}, as of the ${yearLabel(last.fy)} return` });
   const raised = sorted.filter((r) => r.form === 'Share allotment' && isNum(r.raw.raised_inr));
